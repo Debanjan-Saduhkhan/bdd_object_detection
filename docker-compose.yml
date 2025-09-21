@@ -1,0 +1,111 @@
+# BDD100K YOLOv5s Object Detection - Docker Compose
+# Multi-service setup for different use cases
+
+version: '3.8'
+
+services:
+  # Inference service
+  inference:
+    build:
+      context: .
+      target: production
+    image: bdd100k-yolov5s:latest
+    container_name: bdd100k-inference
+    volumes:
+      - ./bdd100k_images_100k:/app/bdd100k_images_100k:ro
+      - ./bdd100k_labels_release:/app/bdd100k_labels_release:ro
+      - ./pretrained_yolov5s:/app/pretrained_yolov5s:ro
+      - ./outputs:/app/outputs
+      - ./results_per_class_final:/app/results_per_class_final
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: >
+      python inference.py 
+      --input bdd100k_images_100k/bdd100k/images/100k/val 
+      --output results_per_class_final 
+      --max-images 1000 
+      --iou-threshold 0.5 
+      --conf 0.4
+    profiles:
+      - inference
+
+  # Training service
+  training:
+    build:
+      context: .
+      target: training
+    image: bdd100k-yolov5s:training
+    container_name: bdd100k-training
+    volumes:
+      - ./bdd100k_images_100k:/app/bdd100k_images_100k:ro
+      - ./bdd100k_labels_release:/app/bdd100k_labels_release:ro
+      - ./yolo_dataset:/app/yolo_dataset
+      - ./pretrained_yolov5s:/app/pretrained_yolov5s
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: >
+      python train_final.py 
+      --epochs 3 
+      --batch-size 4
+    profiles:
+      - training
+
+  # Jupyter notebook service
+  jupyter:
+    build:
+      context: .
+      target: jupyter
+    image: bdd100k-yolov5s:jupyter
+    container_name: bdd100k-jupyter
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./:/app/workspace
+      - ./bdd100k_images_100k:/app/bdd100k_images_100k:ro
+      - ./bdd100k_labels_release:/app/bdd100k_labels_release:ro
+      - ./pretrained_yolov5s:/app/pretrained_yolov5s:ro
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+    profiles:
+      - jupyter
+
+  # Development service
+  dev:
+    build:
+      context: .
+      target: development
+    image: bdd100k-yolov5s:dev
+    container_name: bdd100k-dev
+    volumes:
+      - ./:/app
+      - ./bdd100k_images_100k:/app/bdd100k_images_100k:ro
+      - ./bdd100k_labels_release:/app/bdd100k_labels_release:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: /bin/bash
+    profiles:
+      - dev
+
+# Usage examples:
+# ===============
+#
+# Run inference:
+# docker-compose --profile inference up
+#
+# Run training:
+# docker-compose --profile training up
+#
+# Run Jupyter notebook:
+# docker-compose --profile jupyter up
+#
+# Run development environment:
+# docker-compose --profile dev up
+#
+# Run multiple services:
+# docker-compose --profile inference --profile jupyter up
+#
+# Build all images:
+# docker-compose build
+#
+# Stop all services:
+# docker-compose down
